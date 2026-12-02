@@ -51,6 +51,8 @@ export class WhatsAppClient implements ChatIO {
   readonly #groups = new TtlCache<GroupMetadata>(10 * 60_000, 200);
   readonly #retries = new TtlCache<number>(10 * 60_000, 1000);
   readonly #polls = new TtlCache<SentPoll>(60 * 60_000, 200);
+  /** Send time (seconds) of our messages; "delete for me" needs it. */
+  readonly #sentAt = new TtlCache<number>(60 * 60_000, 300);
   #socket: WASocket | null = null;
   #attempt = 0;
   #reconnectTimer: NodeJS.Timeout | null = null;
@@ -222,6 +224,7 @@ export class WhatsAppClient implements ChatIO {
 
     const choices = decryptChoices(update.vote, { pollId, ...poll, creators: mine, voters });
     if (choices) {
+      log.info(`poll vote: ${choices.join(', ') || '(withdrawn)'}`);
       this.#options.onPollVote(pollId, choices).catch((error) => log.error('poll vote handler failed', error));
       return;
     }
@@ -235,7 +238,10 @@ export class WhatsAppClient implements ChatIO {
       if (meta) this.#groups.set(chat, meta);
     }
     const sent = await socket.sendMessage(chat, content, quoted ? { quoted } : {});
-    if (sent?.key.id && sent.message) this.#sent.set(sent.key.id, sent.message);
+    if (sent?.key.id && sent.message) {
+      this.#sent.set(sent.key.id, sent.message);
+      this.#sentAt.set(sent.key.id, Number(sent.messageTimestamp ?? Math.floor(Date.now() / 1000)));
+    }
     return sent;
   }
 
@@ -251,8 +257,17 @@ export class WhatsAppClient implements ChatIO {
     return sent.key;
   }
 
+  /**
+   * Delete one of our messages for everyone, then also "for me", so the linked
+   * phone doesn't keep a "You deleted this message" placeholder.
+   */
   async deleteMessage(chat: string, key: WAMessageKey): Promise<void> {
     await this.#send(chat, { delete: key });
+    const timestamp = key.id ? this.#sentAt.get(key.id) : undefined;
+    await this.#requireSocket().chatModify(
+      { deleteForMe: { key, timestamp: timestamp ?? Math.floor(Date.now() / 1000), deleteMedia: false } },
+      chat,
+    );
   }
 
   async sendSticker(chat: string, sticker: Sticker, quoted: WAMessage): Promise<void> {

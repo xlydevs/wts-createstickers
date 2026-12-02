@@ -133,6 +133,7 @@ export class StickerBot {
       }
     }
 
+    log.info(`stickers: ${made}/${attempted} from ${items.map((i) => (i.kind === 'link' ? i.link.source : i.ref.kind)).join(', ')}`);
     if (made === attempted) {
       await io.react(chat, msg.key, '✅');
       return;
@@ -174,10 +175,13 @@ export class StickerBot {
     const sticker = withSound ? choice.sticker : { ...choice.sticker, audio: null };
     try {
       await choice.io.sendSticker(choice.chat, sticker, choice.quoted);
+      log.info(`sticker sent ${withSound ? 'with' : 'without'} sound`);
     } catch (error) {
       log.warn('sticker failed after the poll', error);
     }
-    await choice.io.deleteMessage(choice.chat, choice.poll).catch(() => {});
+    await choice.io
+      .deleteMessage(choice.chat, choice.poll)
+      .catch((error) => log.warn('could not delete the poll', error));
   }
 
   /** Send every unanswered sticker without sound (on shutdown). */
