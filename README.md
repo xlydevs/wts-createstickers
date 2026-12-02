@@ -2,6 +2,9 @@
 
 **Paste a link, get a sticker.** [Español](README.es.md)
 
+<p align="center"><img src="docs/demo.gif" width="460" alt="Demo: a photo, an X link and a TikTok link become stickers; for the video with sound a poll asks whether to keep the audio"></p>
+<p align="center"><sub>Scripted demo with made-up people and pictures.</sub></p>
+
 wts-createstickers is a small WhatsApp bot. Send it a photo, a video, a GIF or a link from X, TikTok or Instagram, and it replies with the sticker. It runs on your own computer, a mini PC or an old phone, linked to your WhatsApp like WhatsApp Web.
 
 ## Features
@@ -121,7 +124,10 @@ It uses [Baileys](https://github.com/WhiskeySockets/Baileys), an unofficial What
 npm install
 npm test           # node:test; conversion tests skip if ffmpeg lacks libwebp
 npm run typecheck  # tsc, no build step: Node runs the TypeScript directly
+npm run demo       # re-record docs/demo.gif and docs/demo.es.gif (needs Chrome and ffmpeg)
 ```
+
+The demo is a scripted chat in [`scripts/demo/chat.html`](scripts/demo/chat.html), recorded frame by frame; re-record it when the bot's behaviour changes.
 
 Code map:
 

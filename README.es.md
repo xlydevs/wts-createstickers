@@ -2,6 +2,9 @@
 
 **Pega un enlace y recibe un sticker.** [English](README.md)
 
+<p align="center"><img src="docs/demo.es.gif" width="460" alt="Demo: una foto, un enlace de X y uno de TikTok se convierten en stickers; para el vídeo con sonido una encuesta pregunta si mantener el audio"></p>
+<p align="center"><sub>Demo simulada, con personas e imágenes inventadas.</sub></p>
+
 wts-createstickers es un bot pequeño de WhatsApp. Le mandas una foto, un vídeo, un GIF o un enlace de X, TikTok o Instagram, y te contesta con el sticker. Funciona en tu ordenador, en un mini PC o en un móvil viejo, vinculado a tu WhatsApp igual que WhatsApp Web.
 
 ## Qué hace
@@ -121,7 +124,10 @@ Usa [Baileys](https://github.com/WhiskeySockets/Baileys), un cliente no oficial 
 npm install
 npm test           # node:test; los de conversión se saltan si ffmpeg no trae libwebp
 npm run typecheck  # tsc, sin compilar: Node ejecuta el TypeScript directamente
+npm run demo       # vuelve a grabar docs/demo.gif y docs/demo.es.gif (necesita Chrome y ffmpeg)
 ```
+
+La demo es un chat con guion en [`scripts/demo/chat.html`](scripts/demo/chat.html), grabado fotograma a fotograma; vuelve a grabarla cuando cambie lo que hace el bot.
 
 Mapa del código:
 
