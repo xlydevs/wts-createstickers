@@ -8,10 +8,11 @@ wts-createstickers es un bot pequeño de WhatsApp. Le mandas una foto, un vídeo
 
 - **Cualquier archivo:** fotos, vídeos, GIFs, e imágenes o vídeos enviados como documento.
 - **Enlaces:** posts de X / Twitter (todas sus fotos y vídeos), vídeos de TikTok, reels, vídeos y fotos de Instagram, y enlaces directos a imágenes o vídeos.
-- **Responder para convertir:** contesta a cualquier mensaje con `!s` y convierte lo que tenga.
-- **Tu forma o un cuadrado:** el sticker mantiene la forma original con bordes transparentes; `!s crop` rellena el cuadrado.
+- **Stickers con sonido:** los vídeos con audio salen como los nuevos stickers con sonido de WhatsApp.
+- **Sin comandos:** mandas la foto o el enlace y ya.
+- **Tu forma o un cuadrado:** el sticker mantiene la forma original con bordes transparentes; escribe `cuadrado` (o `crop`) en el texto para rellenar el cuadrado.
 - **Dentro de los límites de WhatsApp:** baja calidad, fotogramas y duración hasta que el sticker pesa lo que toca.
-- **Solo donde quieras:** responde solo en los chats que indiques, en automático o solo con `!s`.
+- **Solo donde quieras:** responde solo en los chats que indiques.
 - **Se mantiene conectado:** reconecta solo, esperando cada vez un poco más, y se detiene limpio si cierras la sesión.
 
 ## Instalación
@@ -52,20 +53,17 @@ Para dejarlo en segundo plano en Linux tienes una unidad de systemd en [`deploy/
 En un chat permitido:
 
 ```text
-(foto, vídeo o GIF)          → sticker
+(foto o GIF)                 → sticker
+(vídeo)                      → sticker animado, con sonido si lo tiene
 https://x.com/…/status/…     → un sticker por cada foto o vídeo del post
-https://www.tiktok.com/…     → sticker animado
+https://www.tiktok.com/…     → sticker animado con sonido
 https://www.instagram.com/…  → sticker del reel o de la foto
-!s                           → respondiendo: convierte el mensaje citado
-!s crop                      → igual, recortado en cuadrado
-!s https://cualquier-web/…   → prueba con otro enlace (lo que soporte yt-dlp)
+… cuadrado  /  … crop        → en el texto o junto al enlace: rellena el cuadrado
 !ayuda                       → qué sabe hacer el bot
 !id                          → el ID de este chat
 ```
 
-El bot reacciona con ⏳ mientras trabaja, ✅ al terminar y ❌ (con el motivo) si falla.
-
-Con `AUTO_STICKER=off` ignora las fotos y enlaces sueltos y solo responde a `!s`, que va mejor en grupos con mucho movimiento.
+El bot reacciona con ⏳ mientras trabaja, ✅ al terminar y ❌ (con el motivo) si falla. Los enlaces a otras webs los ignora.
 
 ## Configuración
 
@@ -74,7 +72,7 @@ Todo va en `.env` ([ejemplo](.env.example)):
 | Variable | Por defecto | Para qué sirve |
 |---|---|---|
 | `ALLOWED_CHATS` | vacío | IDs de los chats donde responde |
-| `AUTO_STICKER` | `on` | Convertir todo, o solo con `!s` |
+| `SOUND_STICKERS` | `on` | Mantener el sonido de los vídeos |
 | `PACK_NAME` | `wts-createstickers` | Nombre del pack en los stickers |
 | `PACK_AUTHOR` | `github.com/xlydevs/wts-createstickers` | Autor en los stickers |
 | `BOT_LANG` | `es` | Idioma de las respuestas: `es` o `en` |
@@ -93,16 +91,18 @@ Todo va en `.env` ([ejemplo](.env.example)):
 | TikTok | yt-dlp |
 | Instagram | yt-dlp; en posts de fotos, la imagen de vista previa |
 | Enlaces directos | Descarga normal |
-| Cualquier otro (`!s <enlace>`) | yt-dlp |
 
 Cada sticker es un WebP de 512×512: hasta 100 KB los fijos y 500 KB los animados, como exige WhatsApp.
+
+Los stickers con sonido son nuevos en WhatsApp y Baileys aún no los soporta, así que el bot los monta él: sube el audio (Ogg/Opus mono, tan largo como la animación) junto al sticker y lo engancha en el campo nuevo `audioStickerMessage`. Lo tienes en [`src/whatsapp/sound-sticker.ts`](src/whatsapp/sound-sticker.ts).
 
 Lo que no funciona, y por qué:
 
 - **De los carruseles de Instagram solo sale la primera foto.** Sin cuenta, Instagram solo enseña esa. Los vídeos de un carrusel sí salen.
 - **Posts y cuentas privadas** no se pueden leer.
 - **Las presentaciones de fotos de TikTok** aún no las soporta yt-dlp.
-- **Los animados no tienen sonido y son cortos:** los stickers de WhatsApp no llevan audio, y los clips largos no caben en el límite de tamaño.
+- **Los stickers con sonido necesitan un WhatsApp reciente.** Aún se están desplegando; quien no los tenga puede no ver nada o ver un mensaje no compatible. Pon `SOUND_STICKERS=off` si te da problemas.
+- **Los animados son cortos:** los clips largos no caben en el límite de tamaño de WhatsApp (10 s como mucho, a menudo menos).
 
 Si los enlaces dejan de ir, actualiza yt-dlp primero (`yt-dlp -U` o `pipx upgrade yt-dlp`): las webs cambian a menudo.
 
@@ -126,7 +126,7 @@ Mapa del código:
 |---|---|
 | `src/main.ts` | Arranque: config, bot, conexión, apagado |
 | `src/bot.ts` | Decide qué convertir y responde |
-| `src/whatsapp/` | Conexión, reconexión y lectura de mensajes |
+| `src/whatsapp/` | Conexión, reconexión, lectura de mensajes y stickers con sonido |
 | `src/sources/` | Enlaces: X, TikTok, Instagram, archivos directos, yt-dlp |
 | `src/stickers/` | Conversión con ffmpeg y metadatos del pack |
 
