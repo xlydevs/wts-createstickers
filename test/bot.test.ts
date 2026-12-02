@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { WAMessage, proto } from 'baileys';
-import { StickerBot, type ChatIO, type Workers } from '../src/bot.ts';
+import { POLL_TIMEOUT_MS, StickerBot, type ChatIO, type Workers } from '../src/bot.ts';
 import { loadConfig } from '../src/config.ts';
 import type { Link } from '../src/sources/links.ts';
 import { parseCommand, wantsCrop } from '../src/whatsapp/message.ts';
@@ -21,9 +21,25 @@ const image = (caption?: string): proto.IMessage => ({
 
 function harness(env: Record<string, string> = {}, workers: Partial<Workers> = {}) {
   const config = loadConfig({ ALLOWED_CHATS: GROUP, ...env });
-  const sent = { stickers: 0, texts: [] as string[], reactions: [] as string[], links: [] as Link[] };
+  const sent = {
+    stickers: 0,
+    withAudio: 0,
+    texts: [] as string[],
+    reactions: [] as string[],
+    links: [] as Link[],
+    polls: [] as string[][],
+    deleted: 0,
+  };
   const io: ChatIO = {
-    sendSticker: async () => void sent.stickers++,
+    sendSticker: async (_chat, sticker) => {
+      sent.stickers++;
+      if (sticker.audio) sent.withAudio++;
+    },
+    sendPoll: async (_chat, _question, options) => {
+      sent.polls.push(options);
+      return { id: `poll${sent.polls.length}`, remoteJid: GROUP };
+    },
+    deleteMessage: async () => void sent.deleted++,
     sendText: async (_chat, text) => void sent.texts.push(text),
     react: async (_chat, _key, emoji) => void sent.reactions.push(emoji),
     downloadMedia: async () => Buffer.from('img'),
@@ -40,7 +56,7 @@ function harness(env: Record<string, string> = {}, workers: Partial<Workers> = {
     await bot.handle(msg, io);
     await bot.queue.idle();
   };
-  return { sent, handle };
+  return { sent, handle, bot };
 }
 
 describe('StickerBot', () => {
@@ -84,11 +100,56 @@ describe('StickerBot', () => {
     assert.equal(sent.reactions.length, 0);
   });
 
-  test('the sticker (with its audio) is passed on to WhatsApp', async () => {
-    const { sent, handle } = harness({}, {
-      render: async () => ({ webp: Buffer.from('webp'), audio: { data: Buffer.from('OggS'), seconds: 3 } }),
-    });
-    await handle(message({ conversation: 'https://www.tiktok.com/@a/video/1' }));
+  const withSound = async () => ({ webp: Buffer.from('webp'), audio: { data: Buffer.from('OggS'), seconds: 3 } });
+  const tiktok = () => message({ conversation: 'https://www.tiktok.com/@a/video/1' });
+
+  test('a video with sound asks first, then sends what was voted', async () => {
+    const { sent, handle, bot } = harness({}, { render: withSound });
+    await handle(tiktok());
+    assert.equal(sent.stickers, 0);
+    assert.deepEqual(sent.polls, [['🔊 Con audio', '🔇 Sin audio']]);
+    assert.equal(bot.pendingPolls, 1);
+
+    await bot.handleVote('poll1', ['🔊 Con audio']);
+    assert.equal(sent.stickers, 1);
+    assert.equal(sent.withAudio, 1);
+    assert.equal(sent.deleted, 1, 'the poll is removed');
+    await bot.handleVote('poll1', ['🔇 Sin audio']);
+    assert.equal(sent.stickers, 1, 'later votes are ignored');
+  });
+
+  test('voting without sound drops the audio', async () => {
+    const { sent, handle, bot } = harness({}, { render: withSound });
+    await handle(tiktok());
+    await bot.handleVote('poll1', []);
+    assert.equal(sent.stickers, 0, 'a withdrawn vote decides nothing');
+    await bot.handleVote('poll1', ['🔇 Sin audio']);
+    assert.equal(sent.stickers, 1);
+    assert.equal(sent.withAudio, 0);
+  });
+
+  test('an unanswered poll sends the silent sticker after the timeout', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { sent, handle, bot } = harness({}, { render: withSound });
+    await handle(tiktok());
+    t.mock.timers.tick(POLL_TIMEOUT_MS);
+    await new Promise((r) => setImmediate(r));
+    assert.equal(sent.stickers, 1);
+    assert.equal(sent.withAudio, 0);
+    assert.equal(bot.pendingPolls, 0);
+  });
+
+  test('SOUND_STICKERS=on skips the poll', async () => {
+    const { sent, handle } = harness({ SOUND_STICKERS: 'on' }, { render: withSound });
+    await handle(tiktok());
+    assert.equal(sent.polls.length, 0);
+    assert.equal(sent.withAudio, 1);
+  });
+
+  test('silent videos never ask', async () => {
+    const { sent, handle } = harness();
+    await handle(tiktok());
+    assert.equal(sent.polls.length, 0);
     assert.equal(sent.stickers, 1);
   });
 

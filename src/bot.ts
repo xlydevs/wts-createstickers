@@ -14,6 +14,9 @@ export interface ChatIO {
   sendText(chat: string, text: string, quoted: WAMessage): Promise<void>;
   react(chat: string, key: WAMessageKey, emoji: string): Promise<void>;
   downloadMedia(ref: MediaRef): Promise<Buffer>;
+  /** Send a single-choice poll; votes come back through `StickerBot.handleVote`. */
+  sendPoll(chat: string, question: string, options: string[], quoted: WAMessage): Promise<WAMessageKey>;
+  deleteMessage(chat: string, key: WAMessageKey): Promise<void>;
 }
 
 /** Heavy lifting, injected so tests can replace it. */
@@ -26,12 +29,24 @@ type Item = { kind: 'media'; ref: MediaRef } | { kind: 'link'; link: Link };
 
 /** Most stickers sent for a single message (e.g. a long carousel). */
 const MAX_STICKERS_PER_MESSAGE = 10;
+/** Unanswered "with sound?" polls send the silent sticker after this long. */
+export const POLL_TIMEOUT_MS = 3 * 60_000;
+
+interface PendingChoice {
+  chat: string;
+  quoted: WAMessage;
+  sticker: Sticker;
+  poll: WAMessageKey;
+  io: ChatIO;
+  timer: NodeJS.Timeout;
+}
 
 export class StickerBot {
   readonly #config: Config;
   readonly #workers: Workers;
   readonly #texts: Texts;
   readonly queue: JobQueue;
+  readonly #pending = new Map<string, PendingChoice>();
 
   constructor(config: Config, workers: Workers) {
     this.#config = config;
@@ -107,7 +122,9 @@ export class StickerBot {
         if (attempted >= MAX_STICKERS_PER_MESSAGE) break;
         attempted++;
         try {
-          await io.sendSticker(chat, await this.#workers.render(piece, fit), msg);
+          const sticker = await this.#workers.render(piece, fit);
+          if (sticker.audio && this.#config.sound === 'ask') await this.#askForSound(chat, msg, sticker, io);
+          else await io.sendSticker(chat, sticker, msg);
           made++;
         } catch (error) {
           lastError = error;
@@ -126,6 +143,46 @@ export class StickerBot {
         ? this.#texts.partial(made, attempted)
         : this.#texts.failed(explain(lastError, this.#texts));
     await io.sendText(chat, text, msg);
+  }
+
+  /** Stickers waiting for a "with sound?" answer. */
+  get pendingPolls(): number {
+    return this.#pending.size;
+  }
+
+  async #askForSound(chat: string, quoted: WAMessage, sticker: Sticker, io: ChatIO): Promise<void> {
+    const t = this.#texts;
+    const poll = await io.sendPoll(chat, t.soundQuestion, [t.withSound, t.withoutSound], quoted);
+    if (!poll.id) throw new Error('poll was not sent');
+    const timer = setTimeout(() => void this.#settle(poll.id!, false), POLL_TIMEOUT_MS);
+    timer.unref();
+    this.#pending.set(poll.id, { chat, quoted, sticker, poll, io, timer });
+  }
+
+  /** A vote on one of our polls: the first answer decides. */
+  async handleVote(pollId: string, choices: string[]): Promise<void> {
+    if (!this.#pending.has(pollId)) return;
+    if (choices.includes(this.#texts.withSound)) await this.#settle(pollId, true);
+    else if (choices.includes(this.#texts.withoutSound)) await this.#settle(pollId, false);
+  }
+
+  async #settle(pollId: string, withSound: boolean): Promise<void> {
+    const choice = this.#pending.get(pollId);
+    if (!choice) return;
+    this.#pending.delete(pollId);
+    clearTimeout(choice.timer);
+    const sticker = withSound ? choice.sticker : { ...choice.sticker, audio: null };
+    try {
+      await choice.io.sendSticker(choice.chat, sticker, choice.quoted);
+    } catch (error) {
+      log.warn('sticker failed after the poll', error);
+    }
+    await choice.io.deleteMessage(choice.chat, choice.poll).catch(() => {});
+  }
+
+  /** Send every unanswered sticker without sound (on shutdown). */
+  async settlePolls(): Promise<void> {
+    await Promise.all([...this.#pending.keys()].map((id) => this.#settle(id, false)));
   }
 }
 

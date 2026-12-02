@@ -1,13 +1,18 @@
+import { randomBytes } from 'node:crypto';
 import makeWASocket, {
   Browsers,
   DisconnectReason,
   downloadContentFromMessage,
   fetchLatestBaileysVersion,
+  isJidGroup,
+  jidNormalizedUser,
   makeCacheableSignalKeyStore,
+  normalizeMessageContent,
   prepareWAMessageMedia,
   useMultiFileAuthState,
   type GroupMetadata,
   type WAMessage,
+  type WAMessageKey,
   type WASocket,
   type proto,
 } from 'baileys';
@@ -18,6 +23,7 @@ import { TtlCache } from '../cache.ts';
 import { log } from '../log.ts';
 import type { Sticker } from '../stickers/render.ts';
 import type { MediaRef } from './message.ts';
+import { decryptChoices, type SentPoll } from './polls.ts';
 import { attachAudio, installSoundStickers } from './sound-sticker.ts';
 
 export interface ClientOptions {
@@ -26,7 +32,10 @@ export interface ClientOptions {
   sound: boolean;
   pairingPhone: string | null;
   onMessage(msg: WAMessage, io: ChatIO): Promise<void>;
+  /** Someone voted on one of our polls; `choices` are the option texts picked. */
+  onPollVote(pollId: string, choices: string[]): Promise<void>;
 }
+
 
 const MAX_MEDIA_BYTES = 64 * 1024 * 1024;
 
@@ -41,6 +50,7 @@ export class WhatsAppClient implements ChatIO {
   readonly #sent = new TtlCache<proto.IMessage>(30 * 60_000, 300);
   readonly #groups = new TtlCache<GroupMetadata>(10 * 60_000, 200);
   readonly #retries = new TtlCache<number>(10 * 60_000, 1000);
+  readonly #polls = new TtlCache<SentPoll>(60 * 60_000, 200);
   #socket: WASocket | null = null;
   #attempt = 0;
   #reconnectTimer: NodeJS.Timeout | null = null;
@@ -125,6 +135,11 @@ export class WhatsAppClient implements ChatIO {
       if (type !== 'notify') return;
       for (const msg of messages) {
         if (msg.key.id && this.#sent.has(msg.key.id)) continue;
+        const vote = normalizeMessageContent(msg.message)?.pollUpdateMessage;
+        if (vote) {
+          this.#onVote(msg, vote);
+          continue;
+        }
         this.#options.onMessage(msg, this).catch((error) => log.error('message handler failed', error));
       }
     });
@@ -183,6 +198,36 @@ export class WhatsAppClient implements ChatIO {
     return this.#socket;
   }
 
+  /**
+   * Votes arrive encrypted with the poll's secret and both people's JIDs. With
+   * WhatsApp's LIDs either side may be addressed by phone number or by LID, so
+   * every pairing is tried; AES-GCM rejects the wrong ones.
+   */
+  #onVote(msg: WAMessage, update: proto.Message.IPollUpdateMessage): void {
+    const pollId = update.pollCreationMessageKey?.id;
+    const poll = pollId ? this.#polls.get(pollId) : undefined;
+    const me = this.#socket?.user;
+    if (!pollId || !poll || !update.vote || !me) return;
+
+    const unique = (jids: Array<string | null | undefined>) => [
+      ...new Set(jids.filter((j): j is string => Boolean(j)).map((j) => jidNormalizedUser(j))),
+    ];
+    const mine = unique([me.id, me.lid]);
+    const { key } = msg;
+    const voters = key.fromMe
+      ? mine
+      : isJidGroup(key.remoteJid ?? '')
+        ? unique([key.participant, key.participantAlt])
+        : unique([key.remoteJid, key.remoteJidAlt]);
+
+    const choices = decryptChoices(update.vote, { pollId, ...poll, creators: mine, voters });
+    if (choices) {
+      this.#options.onPollVote(pollId, choices).catch((error) => log.error('poll vote handler failed', error));
+      return;
+    }
+    log.warn('could not decrypt a poll vote');
+  }
+
   async #send(chat: string, content: Parameters<WASocket['sendMessage']>[1], quoted?: WAMessage) {
     const socket = this.#requireSocket();
     if (chat.endsWith('@g.us') && !this.#groups.has(chat)) {
@@ -191,6 +236,23 @@ export class WhatsAppClient implements ChatIO {
     }
     const sent = await socket.sendMessage(chat, content, quoted ? { quoted } : {});
     if (sent?.key.id && sent.message) this.#sent.set(sent.key.id, sent.message);
+    return sent;
+  }
+
+  async sendPoll(chat: string, question: string, options: string[], quoted: WAMessage): Promise<WAMessageKey> {
+    const secret = randomBytes(32);
+    const sent = await this.#send(
+      chat,
+      { poll: { name: question, values: options, selectableCount: 1, messageSecret: secret } },
+      quoted,
+    );
+    if (!sent?.key.id) throw new Error('poll was not sent');
+    this.#polls.set(sent.key.id, { secret, options });
+    return sent.key;
+  }
+
+  async deleteMessage(chat: string, key: WAMessageKey): Promise<void> {
+    await this.#send(chat, { delete: key });
   }
 
   async sendSticker(chat: string, sticker: Sticker, quoted: WAMessage): Promise<void> {

@@ -3,13 +3,22 @@ import { resolve } from 'node:path';
 
 export const PROJECT_URL = 'github.com/xlydevs/wts-createstickers';
 
+export type SoundMode = 'ask' | 'on' | 'off';
+
+function soundMode(value: string | undefined): SoundMode {
+  const v = (value ?? '').trim().toLowerCase();
+  if (/^(off|false|0|no|never)$/.test(v)) return 'off';
+  if (/^(on|true|1|yes|always)$/.test(v)) return 'on';
+  return 'ask';
+}
+
 export interface Config {
   packName: string;
   packAuthor: string;
   /** Chats (group or private JIDs) the bot answers in. Empty: nobody. */
   allowedChats: Set<string>;
-  /** Keep the sound of videos (WhatsApp sound stickers). */
-  sound: boolean;
+  /** Sound of videos: ask with a poll, always keep it, or never. */
+  sound: SoundMode;
   lang: 'es' | 'en';
   maxVideoSeconds: number;
   concurrency: number;
@@ -40,7 +49,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     packName: env.PACK_NAME?.trim() || 'wts-createstickers',
     packAuthor: env.PACK_AUTHOR?.trim() || PROJECT_URL,
     allowedChats: new Set(list(env.ALLOWED_CHATS)),
-    sound: !/^(0|false|no|off)$/i.test(env.SOUND_STICKERS?.trim() ?? ''),
+    sound: soundMode(env.SOUND_STICKERS),
     lang: env.BOT_LANG?.trim().toLowerCase().startsWith('en') ? 'en' : 'es',
     maxVideoSeconds: int(env.MAX_VIDEO_SECONDS, 8, 1, 10),
     concurrency: int(env.CONCURRENCY, 2, 1, 8),

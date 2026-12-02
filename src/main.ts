@@ -17,7 +17,7 @@ const bot = new StickerBot(config, {
       fit,
       maxVideoSeconds: config.maxVideoSeconds,
       ffmpeg: config.ffmpeg,
-      sound: config.sound,
+      sound: config.sound !== 'off',
       packName: config.packName,
       packAuthor: config.packAuthor,
     }),
@@ -25,7 +25,8 @@ const bot = new StickerBot(config, {
 
 const client = new WhatsAppClient({
   authDir: config.authDir,
-  sound: config.sound,
+  sound: config.sound !== 'off',
+  onPollVote: (pollId, choices) => bot.handleVote(pollId, choices),
   pairingPhone: config.pairingPhone,
   onMessage: (msg, io) => bot.handle(msg, io),
 });
@@ -40,6 +41,7 @@ async function shutdown(signal: string): Promise<void> {
   stopping = true;
   log.info(`${signal} received, finishing queued stickers…`);
   await Promise.race([bot.queue.idle(), new Promise((r) => setTimeout(r, 15_000))]);
+  await bot.settlePolls();
   await client.stop();
   process.exit();
 }
