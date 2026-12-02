@@ -8,7 +8,7 @@ wts-createstickers is a small WhatsApp bot. Send it a photo, a video, a GIF or a
 
 - **Any media:** photos, videos, GIFs, and images or videos sent as documents.
 - **Links:** X / Twitter posts (every photo and video), TikTok videos, Instagram reels, videos and photo posts, and direct links to image or video files.
-- **Stickers with sound:** videos with audio become WhatsApp's new sound stickers.
+- **Stickers with sound:** for videos with audio the bot asks in a poll whether you want it, then sends WhatsApp's new sound sticker or a silent one.
 - **No commands:** just send the photo or the link.
 - **Your shape or a square:** stickers keep the original shape with transparent borders; write `crop` (or `cuadrado`) in the text to fill the square instead.
 - **Fits WhatsApp's limits:** quality, frame rate and length step down until the sticker is light enough.
@@ -54,9 +54,10 @@ In an allowed chat:
 
 ```text
 (photo or GIF)               → sticker
-(video)                      → animated sticker, with sound if it has any
+(video)                      → animated sticker; if it has sound, a poll asks
+                               "with sound?" and the answer decides
 https://x.com/…/status/…     → one sticker per photo or video in the post
-https://www.tiktok.com/…     → animated sticker with sound
+https://www.tiktok.com/…     → animated sticker (same poll if it has sound)
 https://www.instagram.com/…  → sticker from the reel or photo
 … crop  /  … cuadrado        → in the caption or next to the link: fill the square
 !ayuda  /  !help             → what the bot can do
@@ -65,6 +66,8 @@ https://www.instagram.com/…  → sticker from the reel or photo
 
 The bot reacts ⏳ while it works, ✅ when done and ❌ (with a short reason) if it fails. Links to other websites are ignored.
 
+The first vote on the sound poll decides; the poll is then deleted. If nobody answers in 3 minutes the silent sticker is sent.
+
 ## Configuration
 
 Everything lives in `.env` ([example](.env.example)):
@@ -72,7 +75,7 @@ Everything lives in `.env` ([example](.env.example)):
 | Variable | Default | What it does |
 |---|---|---|
 | `ALLOWED_CHATS` | empty | Chat IDs the bot answers in |
-| `SOUND_STICKERS` | `on` | Keep the sound of videos |
+| `SOUND_STICKERS` | `ask` | Videos with sound: `ask` (poll), `on` (always) or `off` |
 | `PACK_NAME` | `wts-createstickers` | Pack name shown on stickers |
 | `PACK_AUTHOR` | `github.com/xlydevs/wts-createstickers` | Author shown on stickers |
 | `BOT_LANG` | `es` | Reply language: `es` or `en` |
@@ -101,7 +104,7 @@ What doesn't work, and why:
 - **Instagram carousels give only the first photo.** Without an account Instagram only exposes that one. Videos in carousels do come through.
 - **Private posts and accounts** can't be read.
 - **TikTok photo slideshows** aren't supported by yt-dlp yet.
-- **Sound stickers need a recent WhatsApp.** They're still rolling out; people without them may see nothing or an unsupported message. Set `SOUND_STICKERS=off` if that's a problem.
+- **Sound stickers need a recent WhatsApp.** They're still rolling out; people without them may see nothing or an unsupported message. Answer "without sound" in the poll, or set `SOUND_STICKERS=off`, if that's a problem.
 - **Animated stickers are short:** longer clips don't fit WhatsApp's size limit (10 s at most, often less).
 
 If links stop working, update yt-dlp first (`yt-dlp -U` or `pipx upgrade yt-dlp`): sites change often.
