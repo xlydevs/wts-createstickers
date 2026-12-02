@@ -8,6 +8,9 @@ export interface Config {
   packAuthor: string;
   /** Chats (group or private JIDs) the bot answers in. Empty: nobody. */
   allowedChats: Set<string>;
+  /** Turn every photo, video and supported link into a sticker without `!s`. */
+  auto: boolean;
+  lang: 'es' | 'en';
   maxVideoSeconds: number;
   concurrency: number;
   authDir: string;
@@ -37,6 +40,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     packName: env.PACK_NAME?.trim() || 'wts-createstickers',
     packAuthor: env.PACK_AUTHOR?.trim() || PROJECT_URL,
     allowedChats: new Set(list(env.ALLOWED_CHATS)),
+    auto: !/^(0|false|no|off)$/i.test(env.AUTO_STICKER?.trim() ?? ''),
+    lang: env.BOT_LANG?.trim().toLowerCase().startsWith('en') ? 'en' : 'es',
     maxVideoSeconds: int(env.MAX_VIDEO_SECONDS, 8, 1, 10),
     concurrency: int(env.CONCURRENCY, 2, 1, 8),
     authDir: resolve(env.AUTH_DIR?.trim() || 'auth'),
