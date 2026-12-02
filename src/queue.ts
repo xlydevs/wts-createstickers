@@ -4,6 +4,7 @@ export class JobQueue {
   readonly #maxPending: number;
   readonly #waiting: Array<() => Promise<void>> = [];
   #running = 0;
+  #idleWaiters: Array<() => void> = [];
 
   constructor(concurrency: number, maxPending = 30) {
     this.#concurrency = concurrency;
@@ -31,12 +32,14 @@ export class JobQueue {
         .finally(() => {
           this.#running--;
           this.#next();
+          if (this.size === 0) for (const resolve of this.#idleWaiters.splice(0)) resolve();
         });
     }
   }
 
   /** Resolves once nothing is running or waiting. */
-  async idle(): Promise<void> {
-    while (this.size > 0) await new Promise((r) => setTimeout(r, 50));
+  idle(): Promise<void> {
+    if (this.size === 0) return Promise.resolve();
+    return new Promise((resolve) => this.#idleWaiters.push(resolve));
   }
 }
