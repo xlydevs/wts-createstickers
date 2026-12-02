@@ -34,29 +34,40 @@ export const ANIMATED_MAX_BYTES = 500 * 1024;
 export const AUDIO_MAX_BYTES = 900 * 1024;
 
 const STATIC_STEPS = [{ quality: 85 }, { quality: 65 }, { quality: 45 }, { quality: 25 }];
+/**
+ * From nice to desperate. The last steps also shrink the picture inside the
+ * transparent canvas, which costs almost nothing to store.
+ */
 const ANIMATED_STEPS = [
-  { fps: 15, quality: 65, maxSeconds: 10 },
-  { fps: 12, quality: 50, maxSeconds: 8 },
-  { fps: 10, quality: 35, maxSeconds: 6 },
-  { fps: 8, quality: 20, maxSeconds: 4 },
+  { fps: 15, quality: 65, maxSeconds: 10, size: SIZE },
+  { fps: 12, quality: 50, maxSeconds: 8, size: SIZE },
+  { fps: 10, quality: 35, maxSeconds: 6, size: SIZE },
+  { fps: 8, quality: 20, maxSeconds: 4, size: SIZE },
+  { fps: 8, quality: 8, maxSeconds: 3, size: SIZE },
+  { fps: 6, quality: 5, maxSeconds: 3, size: 384 },
+  { fps: 5, quality: 0, maxSeconds: 2, size: 320 },
 ];
+/** A try this many times over the limit skips the next step. */
+const SKIP_RATIO = 2.5;
 
-/** ffmpeg filter that fits the input into a 512×512 canvas. */
-export function canvasFilter(fit: Fit, fps?: number): string {
+/**
+ * ffmpeg filter that fits the input into a 512×512 canvas, drawing it at
+ * `size` px (smaller sizes leave a transparent margin).
+ */
+export function canvasFilter(fit: Fit, fps?: number, size = SIZE): string {
   const steps: string[] = [];
   if (fps) steps.push(`fps=${fps}`);
   if (fit === 'crop') {
     steps.push(
-      `scale=${SIZE}:${SIZE}:force_original_aspect_ratio=increase`,
-      `crop=${SIZE}:${SIZE}`,
+      `scale=${size}:${size}:force_original_aspect_ratio=increase`,
+      `crop=${size}:${size}`,
       'format=rgba',
     );
   } else {
-    steps.push(
-      `scale=${SIZE}:${SIZE}:force_original_aspect_ratio=decrease`,
-      'format=rgba',
-      `pad=${SIZE}:${SIZE}:(ow-iw)/2:(oh-ih)/2:color=0x00000000`,
-    );
+    steps.push(`scale=${size}:${size}:force_original_aspect_ratio=decrease`, 'format=rgba');
+  }
+  if (fit === 'contain' || size < SIZE) {
+    steps.push(`pad=${SIZE}:${SIZE}:(ow-iw)/2:(oh-ih)/2:color=0x00000000`);
   }
   return steps.join(',');
 }
@@ -77,14 +88,15 @@ export async function renderSticker(media: Media, options: RenderOptions): Promi
     let seconds = 0;
 
     if (animated) {
-      for (const step of ANIMATED_STEPS) {
+      for (let i = 0; i < ANIMATED_STEPS.length; i++) {
+        const step = ANIMATED_STEPS[i]!;
         seconds = Math.min(options.maxVideoSeconds, step.maxSeconds);
         await run(options.ffmpeg, [
           '-hide_banner', '-loglevel', 'error', '-y',
           '-i', input,
           '-t', String(seconds),
           '-an',
-          '-vf', canvasFilter(options.fit, step.fps),
+          '-vf', canvasFilter(options.fit, step.fps, step.size),
           '-c:v', 'libwebp',
           '-quality', String(step.quality),
           '-compression_level', '4',
@@ -93,6 +105,7 @@ export async function renderSticker(media: Media, options: RenderOptions): Promi
         ]);
         webp = await readFile(output);
         if (webp.length <= limit) break;
+        if (webp.length > limit * SKIP_RATIO && i < ANIMATED_STEPS.length - 2) i++;
       }
     } else {
       for (const step of STATIC_STEPS) {

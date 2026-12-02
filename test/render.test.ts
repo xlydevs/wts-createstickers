@@ -68,6 +68,11 @@ describe('canvasFilter', () => {
   });
   test('crops to a square and sets the frame rate', () => {
     assert.match(canvasFilter('crop', 12), /^fps=12,.*crop=512:512/);
+    assert.doesNotMatch(canvasFilter('crop', 12), /pad=/);
+  });
+  test('smaller sizes are centred on the 512 canvas', () => {
+    assert.match(canvasFilter('crop', 5, 320), /crop=320:320.*pad=512:512/);
+    assert.match(canvasFilter('contain', 5, 384), /decrease.*pad=512:512/);
   });
 });
 
@@ -105,6 +110,15 @@ describe('renderSticker', { skip }, () => {
     assert.ok(webp.length <= ANIMATED_MAX_BYTES);
     assert.ok(image.exif?.toString('utf8').includes('test-author'));
     assert.equal(audio, null, 'silent video gives no audio');
+  });
+
+  test('worst-case noise still fits under the limit', async () => {
+    const mp4 = fixture('noise.mp4', [
+      '-f', 'lavfi', '-i', 'nullsrc=s=512x512:r=30,geq=random(1)*255:random(2)*255:random(3)*255',
+      '-t', '10', '-pix_fmt', 'yuv420p', '-crf', '0',
+    ]);
+    const { webp } = await renderSticker({ kind: 'video', data: mp4, ext: 'mp4' }, { ...options, maxVideoSeconds: 10 });
+    assert.ok(webp.length <= ANIMATED_MAX_BYTES, `${webp.length} bytes`);
   });
 
   test('video with sound keeps it as Ogg/Opus cut to the sticker length', async () => {

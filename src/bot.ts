@@ -128,7 +128,8 @@ export class StickerBot {
           made++;
         } catch (error) {
           lastError = error;
-          log.warn(`sticker failed (${piece.kind}/${piece.ext})`, error);
+          const from = item.kind === 'link' ? item.link.url : 'attached media';
+          log.warn(`sticker failed (${piece.kind}/${piece.ext} from ${from})`, error);
         }
       }
     }
