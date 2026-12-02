@@ -4,13 +4,13 @@ import { log } from './log.ts';
 import type { Media } from './media.ts';
 import { JobQueue } from './queue.ts';
 import { findLinks, type Link } from './sources/index.ts';
-import type { Fit } from './stickers/render.ts';
+import type { Fit, Sticker } from './stickers/render.ts';
 import { TEXTS, type Texts } from './texts.ts';
-import { parseCommand, parseMessage, type MediaRef } from './whatsapp/message.ts';
+import { parseCommand, parseMessage, wantsCrop, type MediaRef } from './whatsapp/message.ts';
 
 /** What the bot needs from the WhatsApp connection. */
 export interface ChatIO {
-  sendSticker(chat: string, sticker: Buffer, quoted: WAMessage): Promise<void>;
+  sendSticker(chat: string, sticker: Sticker, quoted: WAMessage): Promise<void>;
   sendText(chat: string, text: string, quoted: WAMessage): Promise<void>;
   react(chat: string, key: WAMessageKey, emoji: string): Promise<void>;
   downloadMedia(ref: MediaRef): Promise<Buffer>;
@@ -19,7 +19,7 @@ export interface ChatIO {
 /** Heavy lifting, injected so tests can replace it. */
 export interface Workers {
   fetchLink(link: Link): Promise<Media[]>;
-  render(media: Media, fit: Fit): Promise<Buffer>;
+  render(media: Media, fit: Fit): Promise<Sticker>;
 }
 
 type Item = { kind: 'media'; ref: MediaRef } | { kind: 'link'; link: Link };
@@ -56,7 +56,7 @@ export class StickerBot {
     if (parsed.isSticker) return;
     const command = parseCommand(parsed.text);
 
-    if (command?.name === 'id') {
+    if (command === 'id') {
       // Anyone may ask while nothing is configured; afterwards only the linked account.
       if (msg.key.fromMe || this.#config.allowedChats.size === 0 || this.#isAllowed(msg)) {
         await io.sendText(chat, this.#texts.chatId(chat), msg);
@@ -65,32 +65,19 @@ export class StickerBot {
     }
     if (!this.#isAllowed(msg)) return;
 
-    if (command?.name === 'help') {
-      const note = this.#config.auto ? '' : this.#texts.helpManual;
-      await io.sendText(chat, this.#texts.help + note, msg);
+    if (command === 'help') {
+      await io.sendText(chat, this.#texts.help, msg);
       return;
     }
 
+    // No commands needed: media and links to supported sites just become stickers.
     const items: Item[] = [];
-    let fit: Fit = 'contain';
-    if (command?.name === 'sticker') {
-      fit = command.fit;
-      const media = parsed.media ?? parsed.quoted?.media;
-      if (media) items.push({ kind: 'media', ref: media });
-      let links = findLinks(command.rest);
-      if (links.length === 0 && !parsed.media) links = findLinks(parsed.quoted?.text ?? '');
-      for (const link of links) items.push({ kind: 'link', link });
-      if (items.length === 0) {
-        await io.sendText(chat, this.#texts.nothing, msg);
-        return;
-      }
-    } else if (this.#config.auto) {
-      if (parsed.media) items.push({ kind: 'media', ref: parsed.media });
-      for (const link of findLinks(parsed.text)) {
-        if (link.source !== 'other') items.push({ kind: 'link', link });
-      }
+    if (parsed.media) items.push({ kind: 'media', ref: parsed.media });
+    for (const link of findLinks(parsed.text)) {
+      if (link.source !== 'other') items.push({ kind: 'link', link });
     }
     if (items.length === 0) return;
+    const fit: Fit = wantsCrop(parsed.text) ? 'crop' : 'contain';
 
     const queued = this.queue.push(() => this.#process(chat, msg, items, fit, io));
     if (!queued) await io.sendText(chat, this.#texts.busy, msg);

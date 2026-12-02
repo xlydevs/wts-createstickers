@@ -17,6 +17,7 @@ const bot = new StickerBot(config, {
       fit,
       maxVideoSeconds: config.maxVideoSeconds,
       ffmpeg: config.ffmpeg,
+      sound: config.sound,
       packName: config.packName,
       packAuthor: config.packAuthor,
     }),
@@ -24,6 +25,7 @@ const bot = new StickerBot(config, {
 
 const client = new WhatsAppClient({
   authDir: config.authDir,
+  sound: config.sound,
   pairingPhone: config.pairingPhone,
   onMessage: (msg, io) => bot.handle(msg, io),
 });

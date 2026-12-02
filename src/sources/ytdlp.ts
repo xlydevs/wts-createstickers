@@ -11,8 +11,8 @@ export interface YtdlpOptions {
 }
 
 /**
- * Download every video of a post with yt-dlp. Stickers are small and silent,
- * so it asks for a modest resolution and no audio when the site allows it.
+ * Download every video of a post with yt-dlp, with its sound (for sound
+ * stickers) and at a modest resolution, since stickers are only 512 px.
  */
 export async function ytdlpDownload(url: string, options: YtdlpOptions): Promise<Media[]> {
   const dir = await mkdtemp(join(tmpdir(), 'wts-ytdlp-'));
@@ -21,7 +21,8 @@ export async function ytdlpDownload(url: string, options: YtdlpOptions): Promise
       '--quiet', '--no-warnings', '--no-progress',
       '--yes-playlist', '--playlist-items', `1:${options.maxItems}`,
       '--max-filesize', '80M',
-      '-f', 'bv*[height<=720][ext=mp4]/b[height<=720][ext=mp4]/bv*[height<=720]/b[height<=720]/bv*/b',
+      '-f', 'b[height<=720][ext=mp4]/bv*[height<=720]+ba/b[height<=720]/bv*+ba/b',
+      '--merge-output-format', 'mp4',
       '-o', '%(autonumber)02d.%(ext)s',
     ];
     if (options.ffmpeg.includes('/')) args.push('--ffmpeg-location', dirname(options.ffmpeg));

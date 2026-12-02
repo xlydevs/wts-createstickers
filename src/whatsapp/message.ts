@@ -1,5 +1,4 @@
 import {
-  getContentType,
   normalizeMessageContent,
   type DownloadableMessage,
   type MediaType,
@@ -15,20 +14,13 @@ export interface MediaRef {
   source: DownloadableMessage;
 }
 
-export interface MessageParts {
+export interface ParsedMessage {
   text: string;
   media: MediaRef | null;
   isSticker: boolean;
 }
 
-export interface ParsedMessage extends MessageParts {
-  /** The message this one replies to, if any. */
-  quoted: MessageParts | null;
-}
-
-type ContextCarrier = { contextInfo?: proto.IContextInfo | null };
-
-function partsOf(content: proto.IMessage | null | undefined): MessageParts {
+export function parseMessage(content: proto.IMessage | null | undefined): ParsedMessage {
   const message = normalizeMessageContent(content);
   if (!message) return { text: '', media: null, isSticker: false };
 
@@ -64,36 +56,18 @@ function mediaOf(message: proto.IMessage): MediaRef | null {
   return null;
 }
 
-function contextOf(message: proto.IMessage | undefined): proto.IContextInfo | null {
-  if (!message) return null;
-  const type = getContentType(message);
-  if (!type) return null;
-  const inner = message[type] as ContextCarrier | string | null | undefined;
-  return typeof inner === 'object' && inner ? (inner.contextInfo ?? null) : null;
-}
+export type Command = 'help' | 'id';
 
-export function parseMessage(content: proto.IMessage | null | undefined): ParsedMessage {
-  const own = partsOf(content);
-  const quotedContent = contextOf(normalizeMessageContent(content))?.quotedMessage;
-  return { ...own, quoted: quotedContent ? partsOf(quotedContent) : null };
-}
-
-export type Command =
-  | { name: 'sticker'; fit: 'contain' | 'crop'; rest: string }
-  | { name: 'help' }
-  | { name: 'id' };
-
-/** Read a `!command` at the start of a message. */
+/** Read `!ayuda` / `!help` / `!id`. Everything else is just a message. */
 export function parseCommand(text: string): Command | null {
-  const match = text.match(/^[!/.](\S+)\s*([\s\S]*)$/);
-  if (!match) return null;
-  const name = match[1]!.toLowerCase();
-  const rest = match[2]!.trim();
-  if (name === 's' || name === 'sticker' || name === 'stiker') {
-    const crop = /^(crop|recorte|recortar|cuadrado)\b/i.test(rest);
-    return { name: 'sticker', fit: crop ? 'crop' : 'contain', rest };
-  }
-  if (name === 'ayuda' || name === 'help') return { name: 'help' };
-  if (name === 'id') return { name: 'id' };
+  const match = text.trim().match(/^[!/.](\S+)$/);
+  const name = match?.[1]?.toLowerCase();
+  if (name === 'ayuda' || name === 'help') return 'help';
+  if (name === 'id') return 'id';
   return null;
+}
+
+/** "crop" or "cuadrado" in the caption fills the square instead of keeping the shape. */
+export function wantsCrop(text: string): boolean {
+  return /(^|\s)(crop|cuadrado|recorte|recortar)(\s|$)/i.test(text);
 }

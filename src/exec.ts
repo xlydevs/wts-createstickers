@@ -3,6 +3,8 @@ import { execFile } from 'node:child_process';
 export interface RunOptions {
   timeoutMs?: number;
   cwd?: string;
+  /** Put all of stderr in the error instead of its last lines. */
+  fullError?: boolean;
 }
 
 /** Run a program without a shell; reject with the tail of stderr on failure. */
@@ -23,7 +25,9 @@ export function run(bin: string, args: string[], options: RunOptions = {}): Prom
         const timedOut = error.killed || (error as NodeJS.ErrnoException).code === 'ETIMEDOUT';
         const reason = timedOut
           ? 'took too long'
-          : (stderr.trim().split('\n').slice(-3).join(' | ') || error.message);
+          : options.fullError
+            ? stderr
+            : (stderr.trim().split('\n').slice(-3).join(' | ') || error.message);
         reject(new Error(`${bin}: ${reason}`));
       },
     );

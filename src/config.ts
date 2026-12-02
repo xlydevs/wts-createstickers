@@ -8,8 +8,8 @@ export interface Config {
   packAuthor: string;
   /** Chats (group or private JIDs) the bot answers in. Empty: nobody. */
   allowedChats: Set<string>;
-  /** Turn every photo, video and supported link into a sticker without `!s`. */
-  auto: boolean;
+  /** Keep the sound of videos (WhatsApp sound stickers). */
+  sound: boolean;
   lang: 'es' | 'en';
   maxVideoSeconds: number;
   concurrency: number;
@@ -40,7 +40,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     packName: env.PACK_NAME?.trim() || 'wts-createstickers',
     packAuthor: env.PACK_AUTHOR?.trim() || PROJECT_URL,
     allowedChats: new Set(list(env.ALLOWED_CHATS)),
-    auto: !/^(0|false|no|off)$/i.test(env.AUTO_STICKER?.trim() ?? ''),
+    sound: !/^(0|false|no|off)$/i.test(env.SOUND_STICKERS?.trim() ?? ''),
     lang: env.BOT_LANG?.trim().toLowerCase().startsWith('en') ? 'en' : 'es',
     maxVideoSeconds: int(env.MAX_VIDEO_SECONDS, 8, 1, 10),
     concurrency: int(env.CONCURRENCY, 2, 1, 8),

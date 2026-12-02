@@ -4,6 +4,7 @@ import makeWASocket, {
   downloadContentFromMessage,
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
+  prepareWAMessageMedia,
   useMultiFileAuthState,
   type GroupMetadata,
   type WAMessage,
@@ -15,10 +16,14 @@ import qrcode from 'qrcode-terminal';
 import type { ChatIO } from '../bot.ts';
 import { TtlCache } from '../cache.ts';
 import { log } from '../log.ts';
+import type { Sticker } from '../stickers/render.ts';
 import type { MediaRef } from './message.ts';
+import { attachAudio, installSoundStickers } from './sound-sticker.ts';
 
 export interface ClientOptions {
   authDir: string;
+  /** Send videos' sound along with the sticker. */
+  sound: boolean;
   pairingPhone: string | null;
   onMessage(msg: WAMessage, io: ChatIO): Promise<void>;
 }
@@ -44,6 +49,7 @@ export class WhatsAppClient implements ChatIO {
 
   constructor(options: ClientOptions) {
     this.#options = options;
+    if (options.sound) installSoundStickers();
   }
 
   async start(): Promise<void> {
@@ -187,8 +193,20 @@ export class WhatsAppClient implements ChatIO {
     if (sent?.key.id && sent.message) this.#sent.set(sent.key.id, sent.message);
   }
 
-  async sendSticker(chat: string, sticker: Buffer, quoted: WAMessage): Promise<void> {
-    await this.#send(chat, { sticker }, quoted);
+  async sendSticker(chat: string, sticker: Sticker, quoted: WAMessage): Promise<void> {
+    if (sticker.audio && this.#options.sound) {
+      const { audioMessage } = await prepareWAMessageMedia(
+        {
+          audio: sticker.audio.data,
+          mimetype: 'audio/ogg; codecs=opus',
+          ptt: false,
+          seconds: sticker.audio.seconds,
+        },
+        { upload: this.#requireSocket().waUploadToServer },
+      );
+      if (audioMessage) attachAudio(sticker.webp, audioMessage);
+    }
+    await this.#send(chat, { sticker: sticker.webp }, quoted);
   }
 
   async sendText(chat: string, text: string, quoted: WAMessage): Promise<void> {

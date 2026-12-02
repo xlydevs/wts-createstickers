@@ -9,6 +9,7 @@ import type { Media } from '../src/media.ts';
 import { buildStickerExif } from '../src/stickers/metadata.ts';
 import {
   ANIMATED_MAX_BYTES,
+  AUDIO_MAX_BYTES,
   STATIC_MAX_BYTES,
   canvasFilter,
   renderSticker,
@@ -39,6 +40,7 @@ const options: RenderOptions = {
   ffmpeg: 'ffmpeg',
   packName: 'test-pack',
   packAuthor: 'test-author',
+  sound: true,
 };
 
 async function inspect(webp: Buffer) {
@@ -73,7 +75,8 @@ describe('renderSticker', { skip }, () => {
   test('wide image becomes a transparent-padded 512×512 static sticker', async () => {
     const png = fixture('wide.png', ['-f', 'lavfi', '-i', 'testsrc=size=1000x400', '-frames:v', '1']);
     const media: Media = { kind: 'image', data: png, ext: 'png' };
-    const webp = await renderSticker(media, options);
+    const { webp, audio } = await renderSticker(media, options);
+    assert.equal(audio, null);
     const image = await inspect(webp);
     assert.equal(image.width, 512);
     assert.equal(image.height, 512);
@@ -85,7 +88,7 @@ describe('renderSticker', { skip }, () => {
 
   test('crop mode fills the square', async () => {
     const png = fixture('tall.png', ['-f', 'lavfi', '-i', 'testsrc=size=300x900', '-frames:v', '1']);
-    const webp = await renderSticker({ kind: 'image', data: png, ext: 'png' }, { ...options, fit: 'crop' });
+    const { webp } = await renderSticker({ kind: 'image', data: png, ext: 'png' }, { ...options, fit: 'crop' });
     const image = await inspect(webp);
     assert.equal(image.width, 512);
     assert.equal(image.height, 512);
@@ -95,11 +98,32 @@ describe('renderSticker', { skip }, () => {
     const mp4 = fixture('clip.mp4', [
       '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30', '-t', '5', '-pix_fmt', 'yuv420p',
     ]);
-    const webp = await renderSticker({ kind: 'video', data: mp4, ext: 'mp4' }, options);
+    const { webp, audio } = await renderSticker({ kind: 'video', data: mp4, ext: 'mp4' }, options);
     const image = await inspect(webp);
     assert.equal(image.width, 512);
     assert.ok(image.hasAnim);
     assert.ok(webp.length <= ANIMATED_MAX_BYTES);
     assert.ok(image.exif?.toString('utf8').includes('test-author'));
+    assert.equal(audio, null, 'silent video gives no audio');
+  });
+
+  test('video with sound keeps it as Ogg/Opus cut to the sticker length', async () => {
+    const mp4 = fixture('loud.mp4', [
+      '-f', 'lavfi', '-i', 'testsrc2=size=480x480:rate=25',
+      '-f', 'lavfi', '-i', 'sine=frequency=440',
+      '-t', '6', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest',
+    ]);
+    const { audio } = await renderSticker({ kind: 'video', data: mp4, ext: 'mp4' }, options);
+    assert.ok(audio);
+    assert.equal(audio.data.toString('latin1', 0, 4), 'OggS');
+    assert.ok(audio.data.includes('OpusHead'));
+    assert.equal(audio.seconds, 3);
+    assert.ok(audio.data.length <= AUDIO_MAX_BYTES);
+  });
+
+  test('sound can be turned off', async () => {
+    const mp4 = readFileSync(join(dir, 'loud.mp4'));
+    const { audio } = await renderSticker({ kind: 'video', data: mp4, ext: 'mp4' }, { ...options, sound: false });
+    assert.equal(audio, null);
   });
 });

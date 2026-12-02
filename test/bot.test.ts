@@ -4,7 +4,7 @@ import type { WAMessage, proto } from 'baileys';
 import { StickerBot, type ChatIO, type Workers } from '../src/bot.ts';
 import { loadConfig } from '../src/config.ts';
 import type { Link } from '../src/sources/links.ts';
-import { parseCommand } from '../src/whatsapp/message.ts';
+import { parseCommand, wantsCrop } from '../src/whatsapp/message.ts';
 
 const GROUP = '120363000000000001@g.us';
 
@@ -33,7 +33,7 @@ function harness(env: Record<string, string> = {}, workers: Partial<Workers> = {
       sent.links.push(link);
       return [{ kind: 'video', data: Buffer.from('v'), ext: 'mp4' }];
     },
-    render: async () => Buffer.from('webp'),
+    render: async () => ({ webp: Buffer.from('webp'), audio: null }),
     ...workers,
   });
   const handle = async (msg: WAMessage) => {
@@ -65,36 +65,31 @@ describe('StickerBot', () => {
     assert.equal(sent.stickers, 1);
   });
 
-  test('!s on a reply converts the quoted media with crop', async () => {
-    let fit = '';
-    const { sent, handle } = harness({ AUTO_STICKER: 'off' }, {
-      render: async (_m, f) => {
-        fit = f;
-        return Buffer.from('webp');
+  test('"cuadrado" in the caption crops', async () => {
+    const fits: string[] = [];
+    const { handle } = harness({}, {
+      render: async (_m, fit) => {
+        fits.push(fit);
+        return { webp: Buffer.from('webp'), audio: null };
       },
     });
     await handle(message(image()));
-    assert.equal(sent.stickers, 0, 'auto mode is off');
-    await handle(
-      message({
-        extendedTextMessage: { text: '!s crop', contextInfo: { quotedMessage: image() } },
-      }),
-    );
+    await handle(message(image('cuadrado')));
+    assert.deepEqual(fits, ['contain', 'crop']);
+  });
+
+  test('replies to a message are not converted', async () => {
+    const { sent, handle } = harness();
+    await handle(message({ extendedTextMessage: { text: 'jaja', contextInfo: { quotedMessage: image() } } }));
+    assert.equal(sent.reactions.length, 0);
+  });
+
+  test('the sticker (with its audio) is passed on to WhatsApp', async () => {
+    const { sent, handle } = harness({}, {
+      render: async () => ({ webp: Buffer.from('webp'), audio: { data: Buffer.from('OggS'), seconds: 3 } }),
+    });
+    await handle(message({ conversation: 'https://www.tiktok.com/@a/video/1' }));
     assert.equal(sent.stickers, 1);
-    assert.equal(fit, 'crop');
-  });
-
-  test('!s with any link uses it', async () => {
-    const { sent, handle } = harness();
-    await handle(message({ conversation: '!s https://example.com/video' }));
-    assert.deepEqual(sent.links.map((l) => l.source), ['other']);
-  });
-
-  test('!s with nothing to convert explains how to use it', async () => {
-    const { sent, handle } = harness();
-    await handle(message({ conversation: '!s' }));
-    assert.equal(sent.texts.length, 1);
-    assert.equal(sent.stickers, 0);
   });
 
   test('a failed download reacts ❌ and says why', async () => {
@@ -136,11 +131,19 @@ describe('StickerBot', () => {
 });
 
 describe('parseCommand', () => {
-  test('aliases and options', () => {
-    assert.deepEqual(parseCommand('!S recorte'), { name: 'sticker', fit: 'crop', rest: 'recorte' });
-    assert.equal(parseCommand('/sticker')?.name, 'sticker');
-    assert.equal(parseCommand('!ayuda')?.name, 'help');
-    assert.equal(parseCommand('hola !s'), null);
-    assert.equal(parseCommand('!unknown'), null);
+  test('only help and id are commands', () => {
+    assert.equal(parseCommand('!ayuda'), 'help');
+    assert.equal(parseCommand('/help'), 'help');
+    assert.equal(parseCommand(' !ID '), 'id');
+    assert.equal(parseCommand('!s'), null);
+    assert.equal(parseCommand('!id please'), null);
+    assert.equal(parseCommand('hola'), null);
+  });
+
+  test('crop keywords', () => {
+    assert.ok(wantsCrop('Cuadrado'));
+    assert.ok(wantsCrop('https://x.com/a/status/1 crop'));
+    assert.ok(!wantsCrop('cuadradito'));
+    assert.ok(!wantsCrop(''));
   });
 });
