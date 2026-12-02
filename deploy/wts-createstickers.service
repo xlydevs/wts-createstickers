@@ -1,0 +1,26 @@
+# systemd user service. Install with:
+#   mkdir -p ~/.config/systemd/user
+#   cp deploy/wts-createstickers.service ~/.config/systemd/user/
+#   (edit WorkingDirectory and PATH if needed)
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now wts-createstickers
+#   loginctl enable-linger "$USER"   # keep it running after you log out
+# Logs: journalctl --user -u wts-createstickers -f
+
+[Unit]
+Description=wts-createstickers WhatsApp sticker bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/wts-createstickers
+Environment=PATH=%h/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env node src/main.ts
+Restart=on-failure
+RestartSec=20
+# Exit code 2 = logged out, 3 = another session took over: don't loop.
+RestartPreventExitStatus=2 3
+
+[Install]
+WantedBy=default.target
