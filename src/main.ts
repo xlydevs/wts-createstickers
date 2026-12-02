@@ -1,6 +1,7 @@
 import { StickerBot } from './bot.ts';
 import { loadConfig, loadDotEnv } from './config.ts';
 import { log, setLogLevel } from './log.ts';
+import { quietSignalLogs } from './quiet-console.ts';
 import { fetchLink } from './sources/index.ts';
 import { renderSticker } from './stickers/render.ts';
 import { WhatsAppClient } from './whatsapp/client.ts';
@@ -8,6 +9,7 @@ import { WhatsAppClient } from './whatsapp/client.ts';
 loadDotEnv();
 const config = loadConfig();
 setLogLevel(config.logLevel);
+quietSignalLogs();
 
 const bot = new StickerBot(config, {
   fetchLink: (link) =>
