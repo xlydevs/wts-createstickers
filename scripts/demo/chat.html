@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>wts-createstickers demo</title>
+<!--
+  Scripted demo of the bot in a generic chat (made-up people and content).
+  render(t) draws the moment t seconds into the script, so every frame is
+  reproducible. Open with ?lang=es for Spanish, ?t=9 to look at one moment.
+-->
+<style>
+  :root {
+    --bg: #0f1420; --surface: #141b2a; --panel: #1a2335; --border: #263044;
+    --fg: #d6deeb; --bright: #eef2fa; --muted: #7c879f; --dim: #4b5570;
+    --accent: #f2cc8f; --ok: #a5d68f; --info: #9cc8e8; --out: #213049;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 460px; height: 780px; background: var(--bg); overflow: hidden;
+    font: 15px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; color: var(--fg); }
+  #app { display: flex; flex-direction: column; height: 100%; }
+
+  header { height: 60px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px;
+    background: var(--surface); border-bottom: 1px solid var(--border); }
+  .avatar { width: 38px; height: 38px; border-radius: 50%; background: var(--panel); display: grid; place-items: center;
+    font-size: 20px; border: 1px solid var(--border); }
+  header b { color: var(--bright); font-size: 16px; display: block; }
+  header small { color: var(--muted); font-size: 13px; }
+
+  #chat { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; padding: 10px 14px 6px; overflow: hidden; gap: 0; }
+  .row { flex: none; display: flex; flex-direction: column; overflow: hidden; }
+  .row > .inner { padding: 5px 0 9px; display: flex; flex-direction: column; }
+  .row.in > .inner { align-items: flex-start; }
+  .row.out > .inner { align-items: flex-end; }
+  .bubble { position: relative; max-width: 78%; padding: 7px 10px 6px; border-radius: 12px; background: var(--panel); }
+  .out .bubble { background: var(--out); }
+  .name { color: var(--info); font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+  .text { word-break: break-all; }
+  .link { color: var(--info); }
+  .meta { color: var(--muted); font-size: 11px; text-align: right; margin-top: 2px; }
+  .photo { width: 230px; height: 172px; border-radius: 8px; display: block; overflow: hidden; }
+  .reaction { position: absolute; bottom: -14px; left: 10px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 0 6px; font-size: 14px; line-height: 22px; }
+
+  .sticker { position: relative; width: 150px; height: 150px; }
+  .sticker svg { width: 100%; height: 100%; display: block; }
+  .quote { font-size: 12px; color: var(--muted); background: var(--panel); border-left: 3px solid var(--info);
+    border-radius: 6px; padding: 3px 8px; margin-bottom: 4px; }
+  .sound { position: absolute; left: 0; bottom: 4px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 2px 9px; font-size: 16px; color: var(--bright); display: flex; align-items: center; gap: 6px; }
+  .wave { display: inline-flex; gap: 3px; align-items: center; height: 16px; }
+  .wave i { width: 3px; background: var(--accent); border-radius: 2px; }
+
+  .poll { width: 280px; }
+  .poll h4 { color: var(--bright); font-size: 15px; margin: 2px 0; }
+  .poll .hint { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+  .opt { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 8px; margin: 6px 0 10px; }
+  .radio { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--muted); display: grid; place-items: center;
+    font-size: 11px; color: var(--bg); font-weight: 700; }
+  .radio.on { background: var(--accent); border-color: var(--accent); }
+  .opt .bar { grid-column: 2 / 4; height: 4px; background: var(--border); border-radius: 2px; margin-top: 4px; overflow: hidden; }
+  .opt .bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+  .opt .count { color: var(--muted); font-size: 12px; }
+
+  footer { flex: none; padding: 8px 12px 12px; background: var(--bg); }
+  .caption { height: 34px; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; }
+  .caption span { background: var(--surface); border: 1px solid var(--border); color: var(--accent); font-weight: 600;
+    font-size: 14px; padding: 5px 14px; border-radius: 16px; }
+  .input { height: 42px; border-radius: 21px; background: var(--surface); border: 1px solid var(--border); color: var(--dim);
+    display: flex; align-items: center; padding: 0 16px; font-size: 15px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="avatar">🎨</div>
+    <div><b id="title"></b><small id="members"></small></div>
+  </header>
+  <div id="chat"></div>
+  <footer>
+    <div class="caption"><span id="caption"></span></div>
+    <div class="input" id="input"></div>
+  </footer>
+</div>
+
+<!-- Artwork: made-up pictures drawn here, so the demo carries no real content. -->
+<template id="art-dog">
+  <svg viewBox="0 0 230 172" preserveAspectRatio="xMidYMid slice">
+    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6b98a"/><stop offset="1" stop-color="#f28b82"/></linearGradient></defs>
+    <rect width="230" height="172" fill="url(#sky)"/>
+    <circle cx="170" cy="62" r="24" fill="#f2cc8f"/>
+    <path d="M0 130 Q60 100 120 125 T230 115 V172 H0Z" fill="#6a88d0"/>
+    <path d="M0 150 Q80 125 160 148 T230 140 V172 H0Z" fill="#3d5288"/>
+    <g transform="translate(62 70)">
+      <ellipse cx="40" cy="62" rx="34" ry="26" fill="#c98b5a"/>
+      <circle cx="40" cy="32" r="28" fill="#d99a66"/>
+      <ellipse cx="16" cy="18" rx="9" ry="18" fill="#8a5a36" transform="rotate(-20 16 18)"/>
+      <ellipse cx="64" cy="18" rx="9" ry="18" fill="#8a5a36" transform="rotate(20 64 18)"/>
+      <circle cx="30" cy="30" r="4" fill="#0f1420"/><circle cx="50" cy="30" r="4" fill="#0f1420"/>
+      <ellipse cx="40" cy="42" rx="7" ry="5" fill="#0f1420"/>
+      <path d="M33 50 Q40 57 47 50" stroke="#0f1420" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    </g>
+  </svg>
+</template>
+<template id="art-coffee">
+  <svg viewBox="0 0 150 150">
+    <ellipse cx="75" cy="128" rx="52" ry="10" fill="#1b2333"/>
+    <path d="M32 58 H108 L100 122 Q99 128 92 128 H48 Q41 128 40 122Z" fill="#eef2fa"/>
+    <path d="M108 70 Q130 70 128 88 Q126 104 104 104" stroke="#eef2fa" stroke-width="9" fill="none"/>
+    <ellipse cx="70" cy="58" rx="38" ry="8" fill="#8a5a36"/>
+    <path d="M58 44 Q50 32 60 22 M76 44 Q68 30 78 18 M92 44 Q86 34 94 26" stroke="#9cc8e8" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <path d="M60 94 Q70 84 80 94 Q70 108 60 94Z" fill="#f28b82"/>
+  </svg>
+</template>
+<template id="art-plant">
+  <svg viewBox="0 0 150 150">
+    <path d="M45 92 H105 L96 134 H54Z" fill="#f28b82"/>
+    <rect x="40" y="86" width="70" height="12" rx="4" fill="#e07a71"/>
+    <path d="M75 88 V40" stroke="#5f8f4a" stroke-width="5"/>
+    <ellipse cx="55" cy="52" rx="20" ry="10" fill="#a5d68f" transform="rotate(-30 55 52)"/>
+    <ellipse cx="96" cy="44" rx="22" ry="10" fill="#a5d68f" transform="rotate(25 96 44)"/>
+    <ellipse cx="62" cy="74" rx="18" ry="8" fill="#8cc276" transform="rotate(-15 62 74)"/>
+    <ellipse cx="90" cy="70" rx="18" ry="8" fill="#8cc276" transform="rotate(20 90 70)"/>
+    <ellipse cx="76" cy="28" rx="10" ry="16" fill="#a5d68f"/>
+  </svg>
+</template>
+
+<script>
+const params = new URLSearchParams(location.search);
+const lang = params.get('lang') === 'es' ? 'es' : 'en';
+
+const T = {
+  en: {
+    title: 'Sticker lab', members: 'Ana, Leo, you', input: 'Message',
+    photo: 'Photo', link: 'Link', poll: 'With sound?', hint: 'Select one',
+    withSound: '🔊 With sound', withoutSound: '🔇 Without sound',
+    caption1: 'Photo → sticker', caption2: 'X link → one sticker per photo',
+    caption3: 'Video with sound → poll', caption4: 'Your vote decides → sound sticker',
+  },
+  es: {
+    title: 'Laboratorio de stickers', members: 'Ana, Leo, tú', input: 'Mensaje',
+    photo: 'Foto', link: 'Enlace', poll: '¿El sticker con audio?', hint: 'Selecciona una opción',
+    withSound: '🔊 Con audio', withoutSound: '🔇 Sin audio',
+    caption1: 'Foto → sticker', caption2: 'Enlace de X → un sticker por foto',
+    caption3: 'Vídeo con sonido → encuesta', caption4: 'Tu voto decide → sticker con sonido',
+  },
+}[lang];
+
+/* Script, in seconds. */
+const S = {
+  photo: 0.6, photoWait: 1.4, photoSticker: 2.6,
+  xLink: 4.4, xWait: 5.0, xStickers: 6.2,
+  tiktok: 8.2, tiktokWait: 8.8, poll: 10.0, vote: 11.6, pollGone: 12.6, soundSticker: 12.9,
+  end: 17.5,
+};
+window.DEMO_DURATION = S.end;
+
+const art = (id) => document.getElementById(`art-${id}`).innerHTML;
+const clamp = (x) => Math.min(1, Math.max(0, x));
+const ease = (x) => 1 - Math.pow(1 - clamp(x), 3);
+
+document.getElementById('title').textContent = T.title;
+document.getElementById('members').textContent = T.members;
+document.getElementById('input').textContent = T.input;
+
+/* Rows: [appear, disappear?, side, html]. */
+const rows = [
+  { at: S.photo, side: 'in', id: 'photo', html: `
+    <div class="bubble"><div class="name">Ana</div><div class="photo">${art('dog')}</div>
+      <div class="meta">10:41</div><span class="reaction" data-r="photo"></span></div>` },
+  { at: S.photoSticker, side: 'out', html: `
+    <div class="quote">Ana · 📷 ${T.photo}</div>
+    <div class="sticker"><svg viewBox="0 0 230 230"><g transform="translate(0 29)">${art('dog').replace(/<svg[^>]*>|<\/svg>/g, '')}</g></svg></div>` },
+  { at: S.xLink, side: 'in', html: `
+    <div class="bubble"><div class="name" style="color:#a5d68f">Leo</div>
+      <div class="text link">https://x.com/someone/status/1864…</div>
+      <div class="meta">10:42</div><span class="reaction" data-r="x"></span></div>` },
+  { at: S.xStickers, side: 'out', html: `<div class="sticker">${art('coffee')}</div>` },
+  { at: S.xStickers + 0.35, side: 'out', html: `<div class="sticker">${art('plant')}</div>` },
+  { at: S.tiktok, side: 'in', html: `
+    <div class="bubble"><div class="name">Ana</div>
+      <div class="text link">https://www.tiktok.com/@ana/video/7441…</div>
+      <div class="meta">10:43</div><span class="reaction" data-r="tiktok"></span></div>` },
+  { at: S.poll, until: S.pollGone, side: 'out', html: `
+    <div class="bubble poll"><h4>${T.poll}</h4><div class="hint">${T.hint}</div>
+      <div class="opt"><span class="radio" data-vote></span><span>${T.withSound}</span><span class="count" data-count>0</span>
+        <div class="bar"><i data-bar></i></div></div>
+      <div class="opt"><span class="radio"></span><span>${T.withoutSound}</span><span class="count">0</span>
+        <div class="bar"><i></i></div></div>
+      <div class="meta">10:43</div></div>` },
+  { at: S.soundSticker, side: 'out', html: `
+    <div class="quote">Ana · 🔗 ${T.link}</div>
+    <div class="sticker" data-dance><svg viewBox="0 0 150 150"><g data-body></g></svg>
+      <span class="sound">🔊 <span class="wave">${'<i></i>'.repeat(6)}</span></span></div>` },
+];
+
+const chat = document.getElementById('chat');
+for (const row of rows) {
+  const el = document.createElement('div');
+  el.className = `row ${row.side}`;
+  el.innerHTML = `<div class="inner">${row.html}</div>`;
+  chat.appendChild(el);
+  row.el = el;
+}
+for (const row of rows) row.height = row.el.firstElementChild.getBoundingClientRect().height;
+
+/* The animated "video" sticker: a little character dancing. */
+function danceFrame(t) {
+  const bob = Math.sin(t * 7) * 6;
+  const tilt = Math.sin(t * 3.5) * 10;
+  const arm = Math.sin(t * 7) * 25;
+  return `
+    <ellipse cx="75" cy="136" rx="${34 - bob / 2}" ry="6" fill="#1b2333"/>
+    <g transform="translate(75 ${82 + bob}) rotate(${tilt})">
+      <path d="M-26 10 Q-44 ${-6 - arm / 2} -50 ${-20 - arm}" stroke="#f2cc8f" stroke-width="8" stroke-linecap="round" fill="none"/>
+      <path d="M26 10 Q44 ${-6 + arm / 2} 50 ${-20 + arm}" stroke="#f2cc8f" stroke-width="8" stroke-linecap="round" fill="none"/>
+      <rect x="-30" y="-36" width="60" height="70" rx="28" fill="#f2cc8f"/>
+      <circle cx="-11" cy="-10" r="5" fill="#0f1420"/><circle cx="11" cy="-10" r="5" fill="#0f1420"/>
+      <path d="M-12 8 Q0 20 12 8" stroke="#0f1420" stroke-width="4" fill="#f28b82" stroke-linecap="round"/>
+      <path d="M-16 -36 Q-6 -52 4 -38" stroke="#6a88d0" stroke-width="6" fill="none" stroke-linecap="round"/>
+    </g>
+    <text x="${118 + Math.sin(t * 4) * 4}" y="${34 - ((t * 30) % 20)}" font-size="20" fill="#9cc8e8" opacity="${0.4 + 0.6 * Math.abs(Math.sin(t * 2))}">♪</text>
+    <text x="${22 + Math.cos(t * 4) * 4}" y="${50 - ((t * 24 + 8) % 20)}" font-size="16" fill="#9cc8e8" opacity="${0.4 + 0.6 * Math.abs(Math.cos(t * 2))}">♫</text>`;
+}
+
+const reactionAt = (start, done, t) => (t < start ? '' : t < done ? '⏳' : '✅');
+
+function captionAt(t) {
+  if (t < S.xLink - 0.3) return T.caption1;
+  if (t < S.tiktok - 0.3) return T.caption2;
+  if (t < S.vote + 0.3) return T.caption3;
+  return T.caption4;
+}
+
+window.render = function render(t) {
+  for (const row of rows) {
+    const shown = ease((t - row.at) / 0.35);
+    const gone = row.until ? ease((t - row.until) / 0.35) : 0;
+    const k = shown * (1 - gone);
+    row.el.style.height = `${row.height * k}px`;
+    row.el.style.opacity = String(row.until ? 1 - gone : shown);
+    row.el.firstElementChild.style.transform = `translateY(${(1 - shown) * 16}px)`;
+  }
+
+  const r = (key) => document.querySelector(`[data-r="${key}"]`);
+  const set = (el, emoji) => { el.textContent = emoji; el.style.display = emoji ? 'block' : 'none'; };
+  set(r('photo'), reactionAt(S.photoWait, S.photoSticker, t));
+  set(r('x'), reactionAt(S.xWait, S.xStickers + 0.35, t));
+  set(r('tiktok'), reactionAt(S.tiktokWait, S.soundSticker, t));
+
+  const voted = t >= S.vote;
+  const vote = document.querySelector('[data-vote]');
+  vote.classList.toggle('on', voted);
+  vote.textContent = voted ? '✓' : '';
+  document.querySelector('[data-count]').textContent = voted ? '1' : '0';
+  document.querySelector('[data-bar]').style.width = `${ease((t - S.vote) / 0.4) * 100}%`;
+
+  document.querySelector('[data-body]').innerHTML = danceFrame(t);
+  const playing = t >= S.soundSticker;
+  document.querySelectorAll('.wave i').forEach((bar, i) => {
+    const h = playing ? 4 + Math.abs(Math.sin(t * 9 + i * 1.3)) * 12 : 4;
+    bar.style.height = `${h}px`;
+  });
+
+  document.getElementById('caption').textContent = captionAt(t);
+};
+
+render(Number(params.get('t') ?? S.end - 1));
+</script>
+</body>
+</html>
