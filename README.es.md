@@ -51,6 +51,16 @@ Luego elige los chats:
 
 Para dejarlo en segundo plano en Linux tienes una unidad de systemd en [`deploy/`](deploy/wts-createstickers.service).
 
+### O pega esto en tu agente de IA
+
+```text
+Configura wts-createstickers en este ordenador, desde https://github.com/xlydevs/wts-createstickers.
+1. Instala Node.js 22.18+, ffmpeg y yt-dlp: macOS `brew install node ffmpeg yt-dlp`; Debian/Ubuntu `sudo apt install nodejs npm ffmpeg && pipx install yt-dlp`; Windows `winget install OpenJS.NodeJS.LTS Gyan.FFmpeg yt-dlp.yt-dlp`.
+2. `git clone https://github.com/xlydevs/wts-createstickers && cd wts-createstickers && npm install && cp .env.example .env`
+3. Ejecuta `npm start`, enséñame el código QR y espera mientras vinculo WhatsApp (Ajustes → Dispositivos vinculados). Si va por SSH, pon mi número en PAIRING_PHONE dentro de .env.
+4. Después dime cómo añadir un chat permitido con !id y ALLOWED_CHATS. No cambies nada más ni envíes mensajes a nadie.
+```
+
 ## Uso
 
 En un chat permitido:

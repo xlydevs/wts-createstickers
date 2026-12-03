@@ -53,6 +53,16 @@ Then pick the chats:
 
 To keep it running in the background on Linux, use the systemd unit in [`deploy/`](deploy/wts-createstickers.service).
 
+### Or paste this to your AI agent
+
+```text
+Set up wts-createstickers on this computer, from https://github.com/xlydevs/wts-createstickers.
+1. Install Node.js 22.18+, ffmpeg and yt-dlp: macOS `brew install node ffmpeg yt-dlp`; Debian/Ubuntu `sudo apt install nodejs npm ffmpeg && pipx install yt-dlp`; Windows `winget install OpenJS.NodeJS.LTS Gyan.FFmpeg yt-dlp.yt-dlp`.
+2. `git clone https://github.com/xlydevs/wts-createstickers && cd wts-createstickers && npm install && cp .env.example .env`
+3. Run `npm start`, show me the QR code and wait while I link WhatsApp (Settings → Linked devices). If it works over SSH, set PAIRING_PHONE in .env to my number instead.
+4. Then tell me how to add an allowed chat with !id and ALLOWED_CHATS. Do not change anything else or send messages to anyone.
+```
+
 ## Usage
 
 In an allowed chat:
