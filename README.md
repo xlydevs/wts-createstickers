@@ -2,6 +2,8 @@
 
 **Paste a link, get a sticker.** [Español](README.es.md)
 
+[![CI](https://github.com/xlydevs/wts-createstickers/actions/workflows/ci.yml/badge.svg)](https://github.com/xlydevs/wts-createstickers/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 <p align="center"><img src="docs/demo.gif" width="460" alt="Demo: a photo, an X link and a TikTok link become stickers; for the video with sound a poll asks whether to keep the audio"></p>
 <p align="center"><sub>Scripted demo with made-up people and pictures.</sub></p>
 
@@ -20,7 +22,7 @@ wts-createstickers is a small WhatsApp bot. Send it a photo, a video, a GIF or a
 
 ## Install
 
-You need **Node.js 22.18 or newer**, **ffmpeg** (with libwebp, as most builds are) and **yt-dlp**.
+You need **Node.js 22.18 or newer**, **ffmpeg** (with libwebp, as most builds are) and **yt-dlp**. Run the commands in a terminal: on macOS, Spotlight → Terminal; on Windows, PowerShell (not `cmd`); on Linux, your terminal app.
 
 ```bash
 # macOS

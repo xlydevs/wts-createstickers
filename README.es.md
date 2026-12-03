@@ -20,7 +20,7 @@ wts-createstickers es un bot pequeño de WhatsApp. Le mandas una foto, un vídeo
 
 ## Instalación
 
-Necesitas **Node.js 22.18 o superior**, **ffmpeg** (con libwebp, como casi todas las versiones) y **yt-dlp**.
+Necesitas **Node.js 22.18 o superior**, **ffmpeg** (con libwebp, como casi todas las versiones) y **yt-dlp**. Los comandos van en una terminal: en macOS, Spotlight → Terminal; en Windows, PowerShell (no `cmd`); en Linux, tu terminal.
 
 ```bash
 # macOS
