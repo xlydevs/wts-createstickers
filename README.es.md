@@ -2,6 +2,8 @@
 
 **Pega un enlace y recibe un sticker.** [English](README.md)
 
+[![CI](https://github.com/xlydevs/wts-createstickers/actions/workflows/ci.yml/badge.svg)](https://github.com/xlydevs/wts-createstickers/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 <p align="center"><img src="docs/demo.es.gif" width="460" alt="Demo: una foto, un enlace de X y uno de TikTok se convierten en stickers; para el vídeo con sonido una encuesta pregunta si mantener el audio"></p>
 <p align="center"><sub>Demo simulada, con personas e imágenes inventadas.</sub></p>
 
